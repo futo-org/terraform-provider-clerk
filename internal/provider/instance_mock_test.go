@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
@@ -22,11 +23,15 @@ const mockDomainsResponse = `{"data":[
 ],"total_count":2}`
 
 // mockInstance serves GET/PATCH /instance and GET /domains, recording PATCH
-// bodies.
+// bodies. Like Clerk, GET keeps returning the previous allowed_origins for a
+// few reads after a PATCH (staleReads).
 type mockInstance struct {
-	mu      sync.Mutex
-	origins []string
-	patches []map[string]any
+	mu         sync.Mutex
+	origins    []string
+	prev       []string
+	stale      int
+	staleReads int
+	patches    []map[string]any
 }
 
 func (m *mockInstance) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -37,9 +42,14 @@ func (m *mockInstance) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/domains" && r.Method == http.MethodGet:
 		_, _ = w.Write([]byte(mockDomainsResponse))
 	case r.URL.Path == "/instance" && r.Method == http.MethodGet:
+		origins := m.origins
+		if m.stale > 0 {
+			m.stale--
+			origins = m.prev
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"object": "instance", "id": "ins_mock", "environment_type": "development",
-			"allowed_origins": m.origins, "allowed_subdomains": []string{}, "subdomain_allowlist_enabled": false,
+			"allowed_origins": origins, "allowed_subdomains": []string{}, "subdomain_allowlist_enabled": false,
 		})
 	case r.URL.Path == "/instance" && r.Method == http.MethodPatch:
 		raw, _ := io.ReadAll(r.Body)
@@ -47,6 +57,7 @@ func (m *mockInstance) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(raw, &body)
 		m.patches = append(m.patches, body)
 		if v, ok := body["allowed_origins"].([]any); ok {
+			m.prev, m.stale = m.origins, m.staleReads
 			m.origins = []string{}
 			for _, o := range v {
 				m.origins = append(m.origins, o.(string))
@@ -61,8 +72,11 @@ func (m *mockInstance) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func TestInstanceSettingsAndDomainMock(t *testing.T) {
 	requireTerraformBinary(t)
-	mock := &mockInstance{}
+	mock := &mockInstance{staleReads: 2}
 	useMockClerk(t, mock)
+	prevPoll := instanceReadAfterWritePoll
+	instanceReadAfterWritePoll = 10 * time.Millisecond
+	t.Cleanup(func() { instanceReadAfterWritePoll = prevPoll })
 
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -121,4 +135,32 @@ func TestSelectInstanceDomainNeedsNameWhenAmbiguous(t *testing.T) {
 	if err != nil || d.Name != "example.org" {
 		t.Fatalf("got %v, %v", d, err)
 	}
+}
+
+// If GET never catches up, the value Clerk accepted is stored instead of
+// failing the apply with an inconsistent result.
+func TestInstanceSettingsStaleReadFallsBackToSentOrigins(t *testing.T) {
+	requireTerraformBinary(t)
+	mock := &mockInstance{staleReads: 1000}
+	useMockClerk(t, mock)
+	prevPoll, prevTimeout := instanceReadAfterWritePoll, instanceReadAfterWriteTimeout
+	instanceReadAfterWritePoll, instanceReadAfterWriteTimeout = 10*time.Millisecond, 50*time.Millisecond
+	t.Cleanup(func() { instanceReadAfterWritePoll, instanceReadAfterWriteTimeout = prevPoll, prevTimeout })
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config: `
+resource "clerk_instance_settings" "this" {
+  allowed_origins = ["https://app.example.org"]
+}`,
+			// The refresh after apply still sees the stale list, so a
+			// non-empty plan is expected here.
+			ExpectNonEmptyPlan: true,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("clerk_instance_settings.this", tfjsonpath.New("allowed_origins"),
+					knownvalue.SetExact([]knownvalue.Check{knownvalue.StringExact("https://app.example.org")})),
+			},
+		}},
+	})
 }
