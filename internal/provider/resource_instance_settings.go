@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -184,7 +185,7 @@ func (r *InstanceSettingsResource) apply(ctx context.Context, config tfsdk.Confi
 		}
 	}
 
-	inst, err := r.get(ctx)
+	inst, err := r.getAfterWrite(ctx, params.AllowedOrigins)
 	if err != nil {
 		diags.AddError("Unable to read instance settings", err.Error())
 		return
@@ -192,6 +193,52 @@ func (r *InstanceSettingsResource) apply(ctx context.Context, config tfsdk.Confi
 	diags.Append(mapInstanceToModel(ctx, inst, &model)...)
 	diags.Append(state.Set(ctx, &model)...)
 	tflog.Debug(ctx, "Applied instance settings", map[string]any{"id": inst.ID})
+}
+
+// instanceReadAfterWriteTimeout bounds how long getAfterWrite waits for
+// GET /v1/instance to reflect a PATCH, and how often it polls. Tests shorten them.
+var (
+	instanceReadAfterWriteTimeout = 30 * time.Second
+	instanceReadAfterWritePoll    = 2 * time.Second
+)
+
+// getAfterWrite reads the instance after a PATCH. GET /v1/instance can return
+// the previous allowed_origins for several seconds after a successful PATCH,
+// so when origins were sent it polls until the read matches them. If the read
+// still lags at the timeout, the sent value is used: Clerk accepted it.
+func (r *InstanceSettingsResource) getAfterWrite(ctx context.Context, sentOrigins *[]string) (*instanceObject, error) {
+	deadline := time.Now().Add(instanceReadAfterWriteTimeout)
+	for {
+		inst, err := r.get(ctx)
+		if err != nil || sentOrigins == nil || sameStringSet(inst.AllowedOrigins, *sentOrigins) {
+			return inst, err
+		}
+		if time.Now().After(deadline) {
+			tflog.Warn(ctx, "GET /v1/instance still returns the previous allowed_origins; storing the value sent")
+			inst.AllowedOrigins = *sentOrigins
+			return inst, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(instanceReadAfterWritePoll):
+		}
+	}
+}
+
+func sameStringSet(a, b []string) bool {
+	set := map[string]bool{}
+	for _, s := range a {
+		set[s] = true
+	}
+	other := map[string]bool{}
+	for _, s := range b {
+		if !set[s] {
+			return false
+		}
+		other[s] = true
+	}
+	return len(set) == len(other)
 }
 
 func (r *InstanceSettingsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
