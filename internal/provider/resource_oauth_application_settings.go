@@ -116,9 +116,7 @@ func (r *OAuthApplicationSettingsResource) Configure(_ context.Context, req reso
 		)
 		return
 	}
-	r.backend = clerk.NewBackend(&clerk.BackendConfig{
-		Key: clerk.String(data.APIKey),
-	})
+	r.backend = newClerkBackend(data.APIKey)
 }
 
 func (r *OAuthApplicationSettingsResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
