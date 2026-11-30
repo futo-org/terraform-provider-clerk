@@ -1,4 +1,4 @@
-module github.com/buildwithdeck/terraform-provider-clerk
+module github.com/futo-org/terraform-provider-clerk
 
 go 1.26.0
 

@@ -2,6 +2,8 @@
 
 A Terraform provider for managing [Clerk](https://clerk.com) resources as infrastructure-as-code.
 
+This is FUTO's fork of [buildwithdeck/terraform-provider-clerk](https://github.com/buildwithdeck/terraform-provider-clerk), published to the Terraform registry as `futo-org/clerk`.
+
 ## Requirements
 
 - [Terraform](https://www.terraform.io/downloads.html) >= 1.0
@@ -13,7 +15,7 @@ A Terraform provider for managing [Clerk](https://clerk.com) resources as infras
 terraform {
   required_providers {
     clerk = {
-      source = "buildwithdeck/clerk"
+      source = "futo-org/clerk"
     }
   }
 }
@@ -27,7 +29,7 @@ provider "clerk" {
 }
 ```
 
-See the [documentation](https://registry.terraform.io/providers/buildwithdeck/clerk/latest/docs) for full resource reference.
+See the [documentation](https://registry.terraform.io/providers/futo-org/clerk/latest/docs) for full resource reference.
 
 ## Supported Resources
 
@@ -119,7 +121,7 @@ Add a dev override to `~/.terraformrc`:
 ```hcl
 provider_installation {
   dev_overrides {
-    "buildwithdeck/clerk" = "/Users/<you>/go/bin"
+    "futo-org/clerk" = "/Users/<you>/go/bin"
   }
   direct {}
 }
