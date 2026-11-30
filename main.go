@@ -8,7 +8,7 @@ import (
 	"log"
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
-	"github.com/buildwithdeck/terraform-provider-clerk/internal/provider"
+	"github.com/futo-org/terraform-provider-clerk/internal/provider"
 )
 
 var version string = "dev"
@@ -19,7 +19,7 @@ func main() {
 	flag.Parse()
 
 	opts := providerserver.ServeOpts{
-		Address: "registry.terraform.io/buildwithdeck/clerk",
+		Address: "registry.terraform.io/futo-org/clerk",
 		Debug:   debug,
 	}
 

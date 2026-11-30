@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Terraform provider for [Clerk](https://clerk.com) identity management, built with the HashiCorp Terraform Plugin Framework (not SDK v2). Registry address: `registry.terraform.io/buildwithdeck/clerk`.
+Terraform provider for [Clerk](https://clerk.com) identity management, built with the HashiCorp Terraform Plugin Framework (not SDK v2). Registry address: `registry.terraform.io/futo-org/clerk`.
 
 ## Build & Test Commands
 
@@ -27,7 +27,7 @@ Acceptance tests create real Clerk resources — both `CLERK_API_KEY` (instance 
 
 ## Architecture
 
-**Entry point**: `main.go` → registers provider via `providerserver.Serve` at `registry.terraform.io/buildwithdeck/clerk`.
+**Entry point**: `main.go` → registers provider via `providerserver.Serve` at `registry.terraform.io/futo-org/clerk`.
 
 **All provider code lives in `internal/provider/`**:
 - `provider.go` — `ClerkProvider` struct: configures both API clients, passes `ProviderData` (containing both keys) to resources
@@ -88,7 +88,7 @@ Add a dev override to `~/.terraformrc` to test locally built provider:
 ```hcl
 provider_installation {
   dev_overrides {
-    "buildwithdeck/clerk" = "/Users/<you>/go/bin"
+    "futo-org/clerk" = "/Users/<you>/go/bin"
   }
   direct {}
 }
