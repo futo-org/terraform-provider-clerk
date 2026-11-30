@@ -22,6 +22,9 @@ resource "clerk_oauth_application_settings" "this" {
   dynamic_client_allowed_scopes     = ["profile", "email", "notes:read", "notes:write"]
   default_scopes                    = ["notes:read"]
   pkce_required                     = true
+
+  # Issue opaque access tokens instead of JWTs.
+  oauth_jwt_access_tokens = false
 }
 ```
 

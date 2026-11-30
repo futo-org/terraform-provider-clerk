@@ -13,11 +13,28 @@ Manages a Clerk OAuth application.
 ## Example Usage
 
 ```terraform
-resource "clerk_oauth_application" "my_app" {
-  name         = "My OAuth App"
-  callback_url = "https://example.com/oauth/callback"
-  scopes       = "profile email"
-  public       = false
+# A confidential client for a web app.
+resource "clerk_oauth_application" "web" {
+  name          = "My Web App"
+  redirect_uris = ["https://app.example.com/oauth/callback", "http://localhost:3000/oauth/callback"]
+  scopes        = "openid profile email"
+  public        = false
+  pkce_required = true
+}
+
+# A public client for a CLI that signs in with the device authorization grant.
+resource "clerk_oauth_application" "cli" {
+  name                               = "My CLI"
+  scopes                             = "openid profile email"
+  public                             = true
+  device_authorization_grant_enabled = true
+}
+
+# client_secret is only returned when the application is created. Copy it to
+# a secret store from state, for example:
+output "web_client_secret" {
+  value     = clerk_oauth_application.web.client_secret
+  sensitive = true
 }
 ```
 
@@ -26,24 +43,28 @@ resource "clerk_oauth_application" "my_app" {
 
 ### Required
 
-- `callback_url` (String) Callback URL for the OAuth application.
 - `name` (String) Name of the OAuth application.
-- `public` (Boolean) Whether this is a public OAuth application. Cannot be changed after creation.
-- `scopes` (String) Space-separated OAuth scopes for the application.
+- `public` (Boolean) Whether this is a public OAuth application (no client secret; PKCE). Changing forces replacement.
 
 ### Optional
 
-- `consent_screen_enabled` (Boolean) Whether the consent screen is enabled for this OAuth application.
+- `callback_url` (String, Deprecated) Deprecated by Clerk: use `redirect_uris`. Single callback URL of the OAuth application. Conflicts with `redirect_uris`.
+- `consent_screen_enabled` (Boolean) Whether the consent screen is shown in the authorization flow. Clerk defaults to `true`.
+- `device_authorization_grant_enabled` (Boolean) Whether the OAuth 2.0 Device Authorization Grant (RFC 8628) is enabled for this application. Clerk defaults to `false`. Clerk only accepts `true` when the instance uses the new OAuth IdP and has a reachable device verification page.
+- `pkce_required` (Boolean) Whether the application must use PKCE. Clerk defaults to `false`.
+- `redirect_uris` (Set of String) Redirect URIs of the OAuth application. Conflicts with `callback_url`. Set to `[]` to remove all redirect URIs; removing the attribute keeps the current ones.
+- `scopes` (String) Space-separated OAuth scopes (the application's scope ceiling). Defaults to Clerk's `profile email`. Order and duplicates are ignored, and so is `offline_access`, which Clerk always adds; it is added to updates automatically.
 
 ### Read-Only
 
 - `authorize_url` (String) OAuth authorize URL.
 - `client_id` (String) OAuth client ID.
-- `client_secret` (String, Sensitive) OAuth client secret. Write-only: only returned on creation, not on subsequent reads.
+- `client_secret` (String, Sensitive) OAuth client secret. Clerk returns it only when the application is created, so it is captured then and kept in state; it is empty for public applications and after an import.
 - `created_at` (String) Timestamp when the OAuth application was created.
 - `discovery_url` (String) OpenID Connect discovery URL.
 - `id` (String) Unique identifier of the OAuth application.
-- `token_fetch_url` (String) OAuth token fetch URL.
+- `token_fetch_url` (String) OAuth token URL.
+- `token_introspection_url` (String) OAuth token introspection URL.
 - `updated_at` (String) Timestamp when the OAuth application was last updated.
 - `user_info_url` (String) OAuth user info URL.
 
