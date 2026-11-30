@@ -122,6 +122,8 @@ func (p *ClerkProvider) Resources(_ context.Context) []func() resource.Resource 
 		NewBlocklistIdentifierResource,
 		NewSAMLConnectionResource,
 		NewOAuthApplicationResource,
+		NewOAuthApplicationSettingsResource,
+		NewInstanceSettingsResource,
 		NewAPIKeyResource,
 		NewMachineResource,
 		NewSvixWebhookResource,
@@ -132,5 +134,6 @@ func (p *ClerkProvider) Resources(_ context.Context) []func() resource.Resource 
 func (p *ClerkProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		NewApplicationDataSource,
+		NewInstanceDomainDataSource,
 	}
 }
